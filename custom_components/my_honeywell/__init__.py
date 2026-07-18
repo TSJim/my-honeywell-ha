@@ -84,6 +84,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     except (SomeComfortConnectionError, ServiceUnavailable, SomeComfortError) as ex:
         await session.close()
         raise ConfigEntryNotReady(f"Connection failed: {ex}") from ex
+    except (asyncio.TimeoutError, aiohttp.ClientError) as ex:
+        # Raw network errors that escape the library's translation layer.
+        # Raising ConfigEntryNotReady makes HA retry setup with backoff
+        # instead of permanently marking the entry setup_error.
+        await session.close()
+        raise ConfigEntryNotReady(f"Network error during setup: {ex}") from ex
 
     # Collect all devices
     devices = []

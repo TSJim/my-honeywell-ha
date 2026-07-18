@@ -30,36 +30,22 @@ RETRY_BACKOFF_BASE = 2  # seconds
 
 
 # ============== Exceptions ==============
+# Single exception hierarchy lives in exceptions.py; re-exported here so
+# `from .aiosomecomfort import SomeComfortError` and device.py's
+# `from .exceptions import *` refer to the same classes.
 
-class SomeComfortError(Exception):
-    """SomeComfort general error class."""
-
-class ConnectionTimeout(SomeComfortError):
-    """SomeComfort Connection Timeout Error."""
-
-class ConnectionError(SomeComfortError):
-    """SomeComfort Connection Error."""
-
-class AuthError(SomeComfortError):
-    """SomeComfort Authentication Error."""
-
-class APIError(SomeComfortError):
-    """SomeComfort General API error."""
-
-class APIRateLimited(SomeComfortError):
-    """SomeComfort API Rate limited."""
-
-class SessionTimedOut(SomeComfortError):
-    """SomeComfort Session Timeout."""
-
-class ServiceUnavailable(SomeComfortError):
-    """SomeComfort Service Unavailable."""
-
-class UnexpectedResponse(SomeComfortError):
-    """SomeComfort responded with incorrect type."""
-
-class UnauthorizedError(SomeComfortError):
-    """Unauthorized response from SomeComfort."""
+from .exceptions import (
+    SomeComfortError,
+    ConnectionTimeout,
+    ConnectionError,
+    AuthError,
+    APIError,
+    APIRateLimited,
+    SessionTimedOut,
+    ServiceUnavailable,
+    UnexpectedResponse,
+    UnauthorizedError,
+)
 
 
 # ============== Client ==============
@@ -69,9 +55,12 @@ def _convert_errors(fn):
     async def wrapper(*args, **kwargs):
         try:
             return await fn(*args, **kwargs)
+        except asyncio.TimeoutError as ex:
+            _LOG.error("Request timed out: %s", ex)
+            raise ConnectionError("Request timed out") from ex
         except aiohttp.ClientError as ex:
-            _LOG.error("Connection Timeout: %s", ex)
-            raise ConnectionError("Connection Timeout") from ex
+            _LOG.error("Connection error: %s", ex)
+            raise ConnectionError(f"Connection error: {ex}") from ex
     return wrapper
 
 
@@ -284,6 +273,19 @@ class AIOSomeComfort:
                 _LOG.warning("Connection error on attempt %d/%d: %s",
                            attempt + 1, retries, e)
                 last_error = e
+                if attempt < retries - 1:
+                    backoff = RETRY_BACKOFF_BASE ** attempt
+                    _LOG.info("Waiting %ds before retry", backoff)
+                    await asyncio.sleep(backoff)
+                continue
+
+            except (asyncio.TimeoutError, aiohttp.ClientError) as e:
+                # Raw network errors from aiohttp (timeouts are NOT
+                # ClientError subclasses) — retry like a connection error.
+                _LOG.warning("Network error on attempt %d/%d: %s",
+                           attempt + 1, retries, e)
+                last_error = ConnectionError(f"Network error: {e}")
+                last_error.__cause__ = e
                 if attempt < retries - 1:
                     backoff = RETRY_BACKOFF_BASE ** attempt
                     _LOG.info("Waiting %ds before retry", backoff)
