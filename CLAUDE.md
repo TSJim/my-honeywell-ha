@@ -6,7 +6,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Custom Home Assistant integration for Honeywell Total Connect Comfort (TCC) thermostats. This is a fork of the official integration with improved error handling to prevent the daily "unavailable" failures.
 
-**Minimum HA Version:** 2024.1.0
+- **Domain:** `my_honeywell` (display name "Honeywell TCC Resilient")
+- **Minimum HA Version:** 2024.1.0 (declared in `hacs.json`, not `manifest.json`)
+- **Scope:** US TCC thermostats (mytotalconnectcomfort.com) only; European evohome models are not supported
+- **Platforms:** `climate`, `sensor` (see `PLATFORMS` in `const.py`)
 
 ## Architecture
 
@@ -22,21 +25,40 @@ The integration implements retry logic at three levels:
 
 ### Key Constants (`const.py`)
 
-- `DEFAULT_SCAN_INTERVAL`: 30 seconds
+- `DOMAIN`: `my_honeywell`
+- `DEFAULT_SCAN_INTERVAL`: `timedelta(seconds=30)`
 - `DEFAULT_RETRY_COUNT`: 3
-- `RETRY_BACKOFF_BASE`: 2 seconds
+- `RETRY_BACKOFF_BASE`: 2 seconds (backoff is `2 ** attempt`)
+- `DEFAULT_COOL_AWAY_TEMPERATURE`: 88°F / `DEFAULT_HEAT_AWAY_TEMPERATURE`: 61°F
+- `PLATFORMS`: `["climate", "sensor"]`
+
+Note: the climate entity defines its own retry count locally as `RETRY_ATTEMPTS = 3` in `climate.py` rather than importing `DEFAULT_RETRY_COUNT`.
 
 ### Key Components
 
-- `aiosomecomfort/`: Forked API client library (GPL-3.0). The `AIOSomeComfort` class wraps all HTTP requests with retry logic.
+- `aiosomecomfort/`: Forked API client library (GPL-3.0). The `AIOSomeComfort` class wraps all HTTP requests with retry logic. The exception hierarchy is defined **only** in `aiosomecomfort/exceptions.py` and re-exported by `aiosomecomfort/__init__.py` — never redefine exception classes inline (a past duplicate hierarchy meant `except` blocks silently missed exceptions raised by `device.py`).
+- Raw `asyncio.TimeoutError` is not an `aiohttp.ClientError` subclass. Network errors are translated to the library's `ConnectionError` in `_convert_errors` and `_request_json_with_retry`, and `async_setup_entry` additionally catches raw `(asyncio.TimeoutError, aiohttp.ClientError)` and raises `ConfigEntryNotReady` — an uncaught exception during setup would permanently mark the config entry `setup_error` (no retry; this caused a 5-day outage in July 2026).
 - `__init__.py`: Integration setup and `MyHoneywellCoordinator` (polls every 30s)
 - `climate.py`: Climate entity using `CoordinatorEntity` pattern
 - `sensor.py`: Temperature/humidity sensors
-- `config_flow.py`: UI-based configuration flow with options flow for away temperatures (defaults: cool=88°F, heat=61°F). Away temps stored in `entry.options` and fall back to `entry.data` for backwards compatibility.
+- `config_flow.py`: UI-based configuration flow with a reauth flow (`async_step_reauth` → `reauth_confirm`, re-prompts for password only) and an options flow for away temperatures (defaults: cool=88°F, heat=61°F). Away temps stored in `entry.options` and fall back to `entry.data` for backwards compatibility.
+- `strings.json` and `translations/en.json`: identical copies — any config/options flow text change must be made in **both** files.
+
+### Entity Structure
+
+All entities use the `CoordinatorEntity` pattern and derive availability from coordinator data, not directly from device state:
+
+- Unique IDs follow `{device_id}_{type}` (e.g. `{deviceid}_climate`, `{deviceid}_{type}_sensor`).
+- Entities are grouped under one device via the `(DOMAIN, deviceid)` identifier in `device_info`.
+- The coordinator tracks a per-device `available` flag separately from the device's own `is_alive` property, so transient API failures don't immediately flip entities unavailable (see the stale-data return in the coordinator layer above).
 
 ### Session Cookie Handling
 
-Honeywell's `.ASPXAUTH_TRUEHOME` cookie has malformed expiration. The code clears the `expires` attribute after each response to prevent cookie parsing errors.
+Honeywell's `.ASPXAUTH_TRUEHOME` cookie has malformed expiration. The code clears the `expires` attribute after **every** response — this happens in three places in `aiosomecomfort/__init__.py` (`login()`, `_request_json()`, `_get_locations()`) to prevent aiohttp cookie parsing errors.
+
+### Login Lockout Guard
+
+The API client (`aiosomecomfort/__init__.py`) enforces a self-imposed lockout: after `MAX_LOGIN_ATTEMPTS` (3) logins return a null/empty auth cookie, it pushes `_next_login` out by `MIN_LOGIN_TIME` (10 minutes) and refuses to retry until then. This protects against hammering Honeywell's auth endpoint and tripping account lockouts — be aware of it when debugging auth failures (a "locked out" state is intentional, not a bug).
 
 ## Development Workflow
 
