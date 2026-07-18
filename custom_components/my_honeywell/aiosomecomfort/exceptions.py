@@ -12,6 +12,14 @@ class ConnectionError(SomeComfortError):
 class AuthError(SomeComfortError):
     """SomeComfort Authentication Error."""
 
+class NullCookieError(ConnectionError):
+    """Login returned a null/empty auth cookie.
+
+    Symptom of Honeywell's site being down or throttling — NOT bad
+    credentials, so it subclasses ConnectionError (retryable) rather
+    than AuthError (which triggers a reauth flow with no auto-retry).
+    """
+
 class APIError(SomeComfortError):
     """SomeComfort General API error."""
 

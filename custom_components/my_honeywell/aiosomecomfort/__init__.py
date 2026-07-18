@@ -39,6 +39,7 @@ from .exceptions import (
     ConnectionTimeout,
     ConnectionError,
     AuthError,
+    NullCookieError,
     APIError,
     APIRateLimited,
     SessionTimedOut,
@@ -160,7 +161,7 @@ class AIOSomeComfort:
         if AUTH_COOKIE in resp2.cookies and resp2.cookies[AUTH_COOKIE].value == "":
             _LOG.error("Login returned null cookie - site may be down")
             self._set_null_count()
-            raise AuthError(f"Null cookie error {resp2.status}")
+            raise NullCookieError(f"Null cookie error {resp2.status}")
 
         if resp2.status == 401:
             _LOG.error("Login verification failed (401)")
@@ -251,7 +252,7 @@ class AIOSomeComfort:
                 self._is_authenticated = False
                 try:
                     await self.login()
-                except (AuthError, APIRateLimited) as auth_err:
+                except (AuthError, APIRateLimited, ConnectionError) as auth_err:
                     last_error = auth_err
                     if attempt < retries - 1:
                         backoff = RETRY_BACKOFF_BASE ** attempt

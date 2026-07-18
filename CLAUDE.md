@@ -60,6 +60,8 @@ Honeywell's `.ASPXAUTH_TRUEHOME` cookie has malformed expiration. The code clear
 
 The API client (`aiosomecomfort/__init__.py`) enforces a self-imposed lockout: after `MAX_LOGIN_ATTEMPTS` (3) logins return a null/empty auth cookie, it pushes `_next_login` out by `MIN_LOGIN_TIME` (10 minutes) and refuses to retry until then. This protects against hammering Honeywell's auth endpoint and tripping account lockouts — be aware of it when debugging auth failures (a "locked out" state is intentional, not a bug).
 
+A null cookie raises `NullCookieError` (a `ConnectionError` subclass, retryable → `ConfigEntryNotReady`), **not** `AuthError` — it means Honeywell's site is down or throttling, not bad credentials. Only a real credential rejection (401 on login / failed verification) raises `AuthError` → `ConfigEntryAuthFailed` → reauth flow. This distinction matters: `ConfigEntryAuthFailed` has no auto-retry, and a transient null cookie at boot once left the entry dead until a manual reload (2026-07-18).
+
 ## Development Workflow
 
 No build step, linters, or automated tests. Development is done by:

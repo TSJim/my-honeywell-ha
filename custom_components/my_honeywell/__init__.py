@@ -213,6 +213,19 @@ class MyHoneywellCoordinator(DataUpdateCoordinator):
                 await client.login()
                 # Retry the update after re-auth
                 return await self._async_update_data()
+            except SomeComfortConnectionError as conn_ex:
+                # Includes NullCookieError (site down/throttling) — transient,
+                # so use the same stale-data grace as other connection errors.
+                self._consecutive_errors += 1
+                _LOGGER.warning(
+                    "Re-authentication hit connection error (error %d/%d): %s",
+                    self._consecutive_errors,
+                    self._max_consecutive_errors,
+                    conn_ex,
+                )
+                if self._consecutive_errors >= self._max_consecutive_errors:
+                    raise UpdateFailed(f"Re-authentication failed after {self._consecutive_errors} attempts: {conn_ex}") from conn_ex
+                return self.data if self.data else {}
             except AuthError as auth_ex:
                 self._consecutive_errors += 1
                 raise UpdateFailed(f"Re-authentication failed: {auth_ex}") from auth_ex
