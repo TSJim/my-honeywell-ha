@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 Custom Home Assistant integration for Honeywell Total Connect Comfort (TCC) thermostats. This is a fork of the official integration with improved error handling to prevent the daily "unavailable" failures.
 
 - **Domain:** `my_honeywell` (display name "Honeywell TCC Resilient")
-- **Minimum HA Version:** 2024.1.0 (declared in `hacs.json`, not `manifest.json`)
+- **Minimum HA Version:** 2024.11.0 (declared in `hacs.json`, not `manifest.json`)
 - **Scope:** US TCC thermostats (mytotalconnectcomfort.com) only; European evohome models are not supported
 - **Platforms:** `climate`, `sensor` (see `PLATFORMS` in `const.py`)
 
@@ -104,3 +104,7 @@ Rate limit: ~12 requests/hour per device. Default 30s polling is safe for 1-2 th
 
 - HA integration code: Apache 2.0
 - aiosomecomfort library: GPL-3.0
+
+## Deviations from the baseline
+
+- **Progress DB and private notes are not committed** (2026-12-10, Jim's decision). This repository is public (HACS distribution), so `.claude/progress.db`, `docs/private/` and `household/` are git-ignored and live only in the synced project folder. The baseline's "commit the project DB" rule does not apply here. Tradeoff: task history is not in git; it travels by SyncThing only. Versions of the DB up to 2026-07-18 remain in the public history.

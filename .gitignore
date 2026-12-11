@@ -22,3 +22,9 @@ build/
 .env
 .venv/
 venv/
+
+# Private, local-only (this repo is public): task DB, household notes, infra plans
+.claude/
+docs/private/
+household/
+FORGE.md

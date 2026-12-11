@@ -46,7 +46,7 @@ class MyHoneywellConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     @callback
     def async_get_options_flow(config_entry):
         """Get the options flow for this handler."""
-        return MyHoneywellOptionsFlow(config_entry)
+        return MyHoneywellOptionsFlow()
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -139,11 +139,11 @@ class MyHoneywellConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class MyHoneywellOptionsFlow(config_entries.OptionsFlow):
-    """Handle options flow for My Honeywell."""
+    """Handle options flow for My Honeywell.
 
-    def __init__(self, config_entry):
-        """Initialize options flow."""
-        self.config_entry = config_entry
+    `self.config_entry` is provided by the OptionsFlow base class (HA 2024.11+).
+    It is a read-only property; assigning it raises AttributeError.
+    """
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
